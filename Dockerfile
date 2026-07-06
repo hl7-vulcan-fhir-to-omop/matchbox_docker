@@ -34,20 +34,22 @@ RUN mkdir -p /igs \
  && chown -R matchbox:matchbox /igs
 
 # Merge system CAs with enchilada's self-signed cert so both local enchilada
-# and public echidna.fhir.org work over HTTPS without overriding the CA bundle.
+# and public HTTPS terminology servers (CA-signed) work without overriding
+# the CA bundle. Chained with && (no error suppression) so a broken merge
+# fails the build instead of silently shipping an incomplete truststore.
 RUN keytool -importkeystore \
       -srckeystore "$JAVA_HOME/lib/security/cacerts" \
       -srcstorepass changeit \
       -destkeystore /certs/combined.jks \
       -deststorepass changeit \
-      -noprompt 2>/dev/null; \
-    keytool -importkeystore \
+      -noprompt \
+ && keytool -importkeystore \
       -srckeystore /certs/enchilada.jks \
       -srcstorepass changeit \
       -destkeystore /certs/combined.jks \
       -deststorepass changeit \
-      -noprompt 2>/dev/null || true; \
-    chown -R matchbox:matchbox /certs
+      -noprompt \
+ && chown -R matchbox:matchbox /certs
 
 RUN chown matchbox:matchbox /
 
