@@ -25,6 +25,25 @@ RUN mkdir -p /config && chown matchbox:matchbox /config
 RUN mkdir -p /igs \
  && mv /tmp/ig.tgz /igs/hl7.fhir.uv.omop-${IG_VERSION}.tgz \
  && chown -R matchbox:matchbox /igs
+
+# Merge system CAs with enchilada's self-signed cert so both local enchilada
+# and public HTTPS terminology servers (CA-signed) work without overriding
+# the CA bundle. Chained with && (no error suppression) so a broken merge
+# fails the build instead of silently shipping an incomplete truststore.
+RUN keytool -importkeystore \
+      -srckeystore "$JAVA_HOME/lib/security/cacerts" \
+      -srcstorepass changeit \
+      -destkeystore /certs/combined.jks \
+      -deststorepass changeit \
+      -noprompt \
+ && keytool -importkeystore \
+      -srckeystore /certs/enchilada.jks \
+      -srcstorepass changeit \
+      -destkeystore /certs/combined.jks \
+      -deststorepass changeit \
+      -noprompt \
+ && chown -R matchbox:matchbox /certs
+
 RUN chown matchbox:matchbox /
 
 # Bake in R5 defaults. Mount /config/application.yaml to override further.
@@ -60,7 +79,7 @@ EOF
 
 USER matchbox
 
-ENV JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=/certs/enchilada.jks -Djavax.net.ssl.trustStorePassword=changeit"
+ENV JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=/certs/combined.jks -Djavax.net.ssl.trustStorePassword=changeit"
 ENV HEALTHCHECK_URL=http://localhost:8080/matchboxv3/actuator/health
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=6 \
